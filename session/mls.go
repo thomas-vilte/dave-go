@@ -35,9 +35,9 @@ const (
 type mlsClientWrapper struct {
 	client *mls.Client
 	store  *memorystore.Store
-	// joinGroup is client.JoinGroup, swappable so a test can reach the
-	// recover in joinGroupLocked now that mls-go no longer panics on any
-	// Welcome we know of.
+	// joinGroup is client.JoinGroup, swappable so a test can force a panic
+	// and reach the recover in joinGroupLocked: mls-go returns an error on
+	// every malformed Welcome we know of.
 	joinGroup func(ctx context.Context, welcome []byte) ([]byte, error)
 }
 
@@ -171,7 +171,9 @@ func (s *Session) sendKeyPackageLocked(kp []byte) error {
 }
 
 func (s *Session) joinPendingWelcomeLocked(welcome []byte) error {
-	// mls-go v1.6.0 panics on a Welcome with an unknown cipher suite.
+	// DAVE only uses cipher suite 2 (MLS128DHKEMP256): a Welcome naming any
+	// other suite is a protocol violation, rejected here before mls-go
+	// parses it.
 	suite, err := welcomeCipherSuite(welcome)
 	if err != nil {
 		return err
@@ -201,8 +203,10 @@ func (s *Session) joinPendingWelcomeLocked(welcome []byte) error {
 	return nil
 }
 
-// joinGroupLocked turns a panic inside mls-go into a failed join, so a Welcome
-// mls-go cannot handle costs the session its MLS state, not the process.
+// joinGroupLocked joins the group from a Welcome the voice gateway sent. mls-go
+// rejects the malformed Welcomes we know of with an error; the recover is a
+// backstop where these gateway bytes enter mls-go, so a panic inside it becomes
+// a failed join that costs the session its MLS state, not the process.
 func (s *Session) joinGroupLocked(welcome []byte) (groupID []byte, err error) {
 	defer func() {
 		if r := recover(); r != nil {
