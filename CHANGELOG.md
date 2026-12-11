@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
-## [v0.6.0] - TODO
+## [v0.6.0] - 2026-12-11
 
 [v0.6.0]: https://github.com/thomas-vilte/dave-go/compare/v0.5.1...v0.6.0
 
