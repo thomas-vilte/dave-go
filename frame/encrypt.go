@@ -150,7 +150,7 @@ func encryptCoreAppend(dst []byte, gcm cipher.AEAD, plaintext []byte, truncatedN
 
 	if len(unencryptedRanges) == 0 {
 		// gcm8.Seal returns dst extended by ciphertext+tag(8).
-		out := gcm.Seal(dst, nonce[:], plaintext, nil)
+		out := gcm.Seal(dst, nonce[:], plaintext, nil) //nolint:gosec // G407 false positive: nonce carries truncatedNonce.
 
 		supplSize := uint8(tagLen + len(nonceBytes) + supplSizeLen + magicLen)
 		out = append(out, nonceBytes...)
@@ -167,7 +167,7 @@ func encryptCoreAppend(dst []byte, gcm cipher.AEAD, plaintext []byte, truncatedN
 	aad := buildAAD(plaintext, unencryptedRanges)
 
 	// Encrypt with AES-128-GCM (tag truncated to 8 bytes).
-	sealed := gcm.Seal(nil, nonce[:], ciphertext, aad)
+	sealed := gcm.Seal(nil, nonce[:], ciphertext, aad) //nolint:gosec // G407 false positive: nonce carries truncatedNonce.
 	ciphertextOut := sealed[:len(sealed)-8]
 	tag := sealed[len(sealed)-8:]
 

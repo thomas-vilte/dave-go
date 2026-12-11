@@ -4,6 +4,44 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v0.6.0] - TODO
+
+[v0.6.0]: https://github.com/thomas-vilte/dave-go/compare/v0.5.1...v0.6.0
+
+Hardens the frame parser and the MLS session against malformed input, and makes the session safe to drive from callbacks that send. Read the compatibility notes before upgrading: `Encrypt` and `Decrypt` now require a full-size destination buffer.
+
+### Security
+
+- Frame range bounds no longer overflow `int` (C-2).
+- `prepare_transition(0)` is ignored while an epoch is active (C-3).
+- Replays older than the 1024-frame anti-replay window are rejected (C-7).
+- Key material is kept out of the debug logs (C-9).
+- Retained epochs stop decrypting once their 10 s retention expires (C-10).
+- Plaintext frames are still rejected after an epoch reset (C-12).
+- Frame parsing is stricter: non-canonical ULEB128, trailing bytes in the footer's ranges and supplemental data over 255 bytes are rejected (C-13).
+- `execute_transition` ignores transition IDs that were never prepared (C-14).
+- A Welcome naming a cipher suite other than the DAVE one is rejected, and a panic inside mls-go while joining a Welcome is recovered as a failed join (C-1).
+
+### Behavior
+
+- Handlers no longer hold the session lock while a callback sends. A callback may call `Encrypt`, `Decrypt`, `Ready` and `State`, but must not call the `On*` handlers.
+- Handlers send once; if the send fails, the recovery watchdog takes over.
+- A session can be reused when the bot moves channels, and `select_protocol_ack(0)` resets it as a new connection.
+- New `WithStrictEncrypt` option: `Encrypt` returns `ErrMissingKeyRatchet` instead of passing plaintext through under E2EE. The default is unchanged.
+
+### Compatibility
+
+- `Encrypt` and `Decrypt` require `len(dst) >= MaxEncryptedFrameSize` / `MaxDecryptedFrameSize`. disgo up to v0.20.0 passes a 512-byte buffer, so Opus frames over ~500 bytes fail with "destination buffer too small". You need a disgo that includes [disgoorg/disgo#675](https://github.com/disgoorg/disgo/pull/675) (merged in master, not yet released).
+- `ErrNoCodecForSSRC` is deprecated and no longer returned: a frame on an SSRC with no codec is encrypted whole, as libdave does with an unknown codec.
+- A session that is never closed can keep watchdogs alive for ~83 s instead of ~45 s.
+- `RecoveryAttemptsTransport` now also counts watchdogs armed by a failed send.
+- mls-go logs go through the session's logger instead of `slog.Default`.
+
+### Dependencies
+
+- Upgraded mls-go to v1.8.0.
+- Upgraded godave to v0.3.0.
+- golang.org/x/crypto v0.61.0 and golang.org/x/sys v0.51.0, pulled in by mls-go v1.8.0.
 
 ## [v0.5.1] - 2026-07-15
 
