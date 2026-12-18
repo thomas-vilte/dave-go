@@ -183,7 +183,7 @@ func TestState_DegradedSinceOnEpochReset(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var logs bytes.Buffer
 			cb := &kpCapturingCallbacks{}
-			s := New("123456789", cb, WithLogger(slog.New(slog.NewJSONHandler(&logs, nil))))
+			s := New("123456789", cb, WithLogger(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))))
 			s.SetChannelID(987654321)
 			s.OnSelectProtocolAck(1)
 			if tt.established {
@@ -216,8 +216,8 @@ func TestState_DegradedSinceOnEpochReset(t *testing.T) {
 
 				return
 			}
-			if out := logs.String(); !strings.Contains(out, "session entering degraded state") || strings.Contains(out, `"level":"WARN"`) {
-				t.Errorf("want the degraded line at Info, not Warn:\n%s", out)
+			if out := logs.String(); !strings.Contains(out, "session entering degraded state") || !strings.Contains(out, `"level":"DEBUG"`) {
+				t.Errorf("want the degraded line at Debug:\n%s", out)
 			}
 
 			s.OnDaveMLSExternalSenderPackage(buildExternalSenderPackage(t))
