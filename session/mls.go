@@ -716,7 +716,7 @@ func (s *Session) markRecoveredLocked(epochID uint64) {
 	if s.degradedSince.IsZero() {
 		return
 	}
-	s.logger.Info("session recovered", "degraded_for", s.endDegradedLocked().String(), "epoch_id", epochID)
+	s.logger.Debug("session recovered", "degraded_for", s.endDegradedLocked().String(), "epoch_id", epochID)
 }
 
 // endDegradedLocked clears the degraded clock, adding the interval to
@@ -926,7 +926,7 @@ func (s *Session) createGroupWithExternalSenderLocked() error {
 	}
 
 	s.groupID = append([]byte(nil), groupID...)
-	s.logger.Info("mls group created", "group_id", fmt.Sprintf("%x", s.groupID))
+	s.logger.Debug("mls group created", "group_id", fmt.Sprintf("%x", s.groupID))
 
 	return nil
 }

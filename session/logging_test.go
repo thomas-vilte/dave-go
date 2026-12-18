@@ -43,7 +43,7 @@ func TestSessionLoggerCarriesCorrelationFields(t *testing.T) {
 
 func TestMarkDegraded_LogsTransitionOnce(t *testing.T) {
 	var buf bytes.Buffer
-	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	logger := slog.New(slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	s := New("user-1", &kpCapturingCallbacks{}, WithLogger(logger))
 
 	s.markDegradedLocked("first reason", "epoch_id", uint64(5))

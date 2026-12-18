@@ -804,7 +804,7 @@ func (s *Session) OnDavePrepareEpoch(epoch int, protocolVersion uint16) {
 	// bury the real ones.
 	if s.activeEpoch != nil && !s.transportOnly && s.degradedSince.IsZero() {
 		s.degradedSince = time.Now()
-		s.logger.Info("session entering degraded state", "reason", "epoch reset by prepare_epoch(1)")
+		s.logger.Debug("session entering degraded state", "reason", "epoch reset by prepare_epoch(1)")
 	}
 
 	s.activeEpoch = nil
@@ -897,13 +897,13 @@ func (s *Session) processAndCommitProposalBatchLocked(proposals []byte) {
 	// manda commitear "if there are one or more cached proposals after
 	// processing" (protocol.md:176) — un revoke puro no deja proposals nuevos.
 	if len(proposals) > 0 && proposals[0] == 1 {
-		s.logger.Info("mls revoke processed, no commit needed",
+		s.logger.Debug("mls revoke processed, no commit needed",
 			"size", len(proposals))
 
 		return
 	}
 	if !acceptedAny {
-		s.logger.Info("mls proposals processed without accepted append proposals, skipping commit",
+		s.logger.Debug("mls proposals processed without accepted append proposals, skipping commit",
 			"size", len(proposals))
 
 		return
@@ -913,7 +913,7 @@ func (s *Session) processAndCommitProposalBatchLocked(proposals []byte) {
 
 		return
 	}
-	s.logger.Info("mls proposals processed and committed",
+	s.logger.Debug("mls proposals processed and committed",
 		"size", len(proposals),
 		"pending_epoch_set", s.pendingEpoch != nil,
 		"pending_epoch_id", func() uint64 {
