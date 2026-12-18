@@ -813,16 +813,19 @@ func (s *Session) activatePendingEpochLocked() {
 	// ratchet starts clean; selectSendRatchetLocked normally does that reset
 	// when the retained ratchet expires, so we must do it here when we skip
 	// retention.
-	if s.sendRatchet != nil {
-		if newEpochAddsSender(oldActive, s.activeEpoch) {
-			s.sendCounter.Reset()
-			s.retainedSendRatchet = nil
-			s.retainedSendExpiresAt = time.Time{}
-		} else {
-			s.retainedSendRatchet = s.sendRatchet
-			s.retainedSendExpiresAt = time.Now().Add(s.sendRetentionTTL)
-			s.stats.TransitionWindows++
-		}
+	//
+	// The same goes for the first epoch of a new group (oldActive is nil):
+	// select_protocol_ack and prepare_epoch(1) already moved the old ratchet
+	// to retainedSendRatchet, and nobody in the new group can decrypt it.
+	switch {
+	case newEpochAddsSender(oldActive, s.activeEpoch):
+		s.sendCounter.Reset()
+		s.retainedSendRatchet = nil
+		s.retainedSendExpiresAt = time.Time{}
+	case s.sendRatchet != nil:
+		s.retainedSendRatchet = s.sendRatchet
+		s.retainedSendExpiresAt = time.Now().Add(s.sendRetentionTTL)
+		s.stats.TransitionWindows++
 	}
 
 	if sender := s.activeEpoch.senders[s.userID]; sender != nil {
