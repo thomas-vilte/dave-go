@@ -181,6 +181,15 @@ func (s *Session) joinPendingWelcomeLocked(welcome []byte) error {
 	if suite != ciphersuite.MLS128DHKEMP256 {
 		return fmt.Errorf("%w: %v", errUnsupportedCipherSuite, suite)
 	}
+	// Our local group has the same ID as the one in the Welcome (the channel ID)
+	// and mls-go refuses to join a group ID in use. LeaveGroup deletes it; its
+	// proposal is dropped, the gateway never knew this group.
+	if len(s.groupID) > 0 {
+		if _, err := s.mlsClient.client.LeaveGroup(context.Background(), s.groupID); err != nil {
+			return fmt.Errorf("discard local group: %w", err)
+		}
+		s.groupID = nil
+	}
 	groupID, err := s.joinGroupLocked(welcome)
 	if err != nil {
 		return err

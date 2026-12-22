@@ -381,3 +381,45 @@ func withWelcomeCipherSuite(t *testing.T, welcome []byte, suite uint16, wrapped 
 
 	return (&framing.MLSMessage{Welcome: bare}).Marshal()
 }
+
+// TestOnDaveMLSWelcome_ReplacesLocalGroup verifies that a Welcome joins even
+// though the session already created its local group for the channel: both have
+// the channel ID as their group ID.
+func TestOnDaveMLSWelcome_ReplacesLocalGroup(t *testing.T) {
+	const channelID = 987654321
+	ctx := context.Background()
+	cb := &invalidCountingCallbacks{}
+	s := New("123456789", cb)
+	closeAtCleanup(t, s)
+	s.SetChannelID(channelID)
+	s.OnSelectProtocolAck(1)
+	botKP := cb.lastKeyPackage()
+	externalSenderPackage := buildExternalSenderPackage(t)
+	s.OnDaveMLSExternalSenderPackage(externalSenderPackage)
+
+	peer := peerWithIdentity(t, "987654321")
+	peerKP, err := peer.FreshKeyPackageBytes(ctx)
+	if err != nil {
+		t.Fatalf("peer.FreshKeyPackageBytes: %v", err)
+	}
+	groupID, err := peer.CreateGroupWithExternalSender(ctx, binary.BigEndian.AppendUint64(nil, channelID), peerKP, externalSenderPackage)
+	if err != nil {
+		t.Fatalf("CreateGroupWithExternalSender: %v", err)
+	}
+	_, welcome, err := peer.InviteMember(ctx, groupID, botKP)
+	if err != nil {
+		t.Fatalf("InviteMember: %v", err)
+	}
+	s.OnDaveMLSWelcome(0, welcome)
+
+	stats := s.Stats()
+	if stats.WelcomesJoined != 1 || stats.WelcomesFailed != 0 {
+		t.Fatalf("WelcomesJoined = %d, WelcomesFailed = %d, want 1 and 0", stats.WelcomesJoined, stats.WelcomesFailed)
+	}
+	if invalid := cb.invalid.Load(); invalid != 0 {
+		t.Fatalf("invalid_commit_welcome sent %d times, want 0", invalid)
+	}
+	if !s.Ready() {
+		t.Fatal("session not ready after the Welcome")
+	}
+}
