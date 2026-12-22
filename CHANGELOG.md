@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v0.6.1] - 2026-12-21
+
+[v0.6.1]: https://github.com/thomas-vilte/dave-go/compare/v0.6.0...v0.6.1
+
 ### Fixed
 
 - After a move or reconnect on the same session (`select_protocol_ack`) or a group reset (`prepare_epoch(1)`), `Encrypt` kept using the previous group's send key for up to 10 s after the new epoch activated. Nobody in the new group has that key, so listeners heard nothing until the retention ran out. The first epoch of a new group now switches to its own key right away and restarts the nonce.
