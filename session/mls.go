@@ -185,7 +185,7 @@ func (s *Session) joinPendingWelcomeLocked(welcome []byte) error {
 	// and mls-go refuses to join a group ID in use. LeaveGroup deletes it; its
 	// proposal is dropped, the gateway never knew this group.
 	if len(s.groupID) > 0 {
-		if _, err := s.mlsClient.client.LeaveGroup(context.Background(), s.groupID); err != nil {
+		if _, err = s.mlsClient.client.LeaveGroup(context.Background(), s.groupID); err != nil {
 			return fmt.Errorf("discard local group: %w", err)
 		}
 		s.groupID = nil
