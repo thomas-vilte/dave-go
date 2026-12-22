@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - After a move or reconnect on the same session (`select_protocol_ack`) or a group reset (`prepare_epoch(1)`), `Encrypt` kept using the previous group's send key for up to 10 s after the new epoch activated. Nobody in the new group has that key, so listeners heard nothing until the retention ran out. The first epoch of a new group now switches to its own key right away and restarts the nonce.
+- A Welcome no longer fails with `mls: group already exists` when the session had already created its local group for the channel (since v0.6.0, with mls-go v1.8.0). The session recovered by resetting its MLS state and joining again; now the local group is discarded and the first Welcome joins.
 
 ### Changed
 
