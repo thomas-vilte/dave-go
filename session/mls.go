@@ -888,6 +888,18 @@ func (s *Session) drainProposalQueueLocked() {
 	}
 }
 
+// cacheQueuedProposalsLocked processes the queued batches without committing
+// them, so that another member's commit can refer to them.
+func (s *Session) cacheQueuedProposalsLocked() {
+	queue := s.proposalQueue
+	s.proposalQueue = nil
+	for _, batch := range queue {
+		if _, err := s.processProposalBatchLocked(batch); err != nil {
+			s.logger.Warn("failed to process queued proposals", "error", err, "size", len(batch))
+		}
+	}
+}
+
 func (s *Session) pruneRetainedEpochsLocked() {
 	now := time.Now()
 	dst := s.retainedEpoch[:0]

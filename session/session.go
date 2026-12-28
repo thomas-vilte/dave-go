@@ -945,6 +945,8 @@ func (s *Session) reconcileCompetingCommitLocked(transitionID uint16, commitMess
 		}
 	}
 
+	// The winning commit may cover proposals that arrived while our epoch was pending.
+	s.cacheQueuedProposalsLocked()
 	if err := s.processCommitLocked(commitMessage); err != nil {
 		s.stats.CommitsFailed++
 		s.logger.Error("failed to process commit", "transition_id", transitionID, "error", err)
