@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [v0.6.2] - 2026-12-27
+
+[v0.6.2]: https://github.com/thomas-vilte/dave-go/compare/v0.6.1...v0.6.2
+
 ### Fixed
 
 - `dave_mls_proposals` with more than one proposal is accepted. The whole message was refused, so none of its members were added or removed (#69).
@@ -17,6 +21,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - Bump mls-go to v1.11.0.
+- `ErrProposalTooShort` and `ErrEmptyProposal` are deprecated, nothing returns them anymore. A revoked ref with a wrong length returns the new `ErrInvalidProposalRef`.
 
 ## [v0.6.1] - 2026-12-21
 
