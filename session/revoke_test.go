@@ -1,22 +1,32 @@
 package session
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/thomas-vilte/mls-go/ciphersuite"
+	"github.com/thomas-vilte/mls-go/framing"
+	"github.com/thomas-vilte/mls-go/group"
 )
 
 // buildRevokeBatch builds a DAVE opcode 27 payload with operation_type=1 (revoke):
-// uint8(1) || TLSVector<ProposalRef[32 bytes]>. The wire format is documented in
-// protocol.md:1020-1048.
-func buildRevokeBatch(refs []byte) []byte {
-	return append([]byte{0x01}, writeVLBytes(refs)...)
+// uint8(1) || TLSVector<ProposalRef>, where each ProposalRef is a vector of its
+// own. The wire format is documented in protocol.md:1020-1048.
+func buildRevokeBatch(refs ...[]byte) []byte {
+	var list []byte
+	for _, ref := range refs {
+		list = append(list, writeVLBytes(ref)...)
+	}
+
+	return append([]byte{0x01}, writeVLBytes(list)...)
 }
 
 // TestProcessRevokeProposalsLocked_WireFormat covers the parsing of the revoke
 // branch (operation_type=1) in processProposalBatchLocked without requiring a
-// real MLS group or network — it validates the TLSVector format, the 32-byte
-// ProposalRef alignment, and the defensive ceilings. The real happy path
+// real MLS group or network — it validates the TLSVector format, the length of
+// each ProposalRef, and the defensive ceilings. The real happy path
 // (valid refs → g.RevokeProposal) is covered in mls-go with a real peer.
 func TestProcessRevokeProposalsLocked_WireFormat(t *testing.T) {
 	cb := &kpCapturingCallbacks{}
@@ -39,12 +49,13 @@ func TestProcessRevokeProposalsLocked_WireFormat(t *testing.T) {
 		payload []byte
 		wantErr string
 	}{
-		{"empty refs batch", buildRevokeBatch(nil), ""},
+		{"empty refs batch", buildRevokeBatch(), ""},
 		{"one valid ref 32 bytes", buildRevokeBatch(make([]byte, 32)), "revoke proposals:"},
-		{"two valid refs 64 bytes", buildRevokeBatch(make([]byte, 64)), "revoke proposals:"},
-		{"bad body len not multiple of 32", buildRevokeBatch(make([]byte, 33)), "not multiple of 32"},
+		{"two valid refs 64 bytes", buildRevokeBatch(make([]byte, 32), make([]byte, 32)), "revoke proposals:"},
+		{"ref with a wrong length", buildRevokeBatch(make([]byte, 33)), "invalid proposal ref length"},
+		{"truncated ref", append([]byte{0x01}, writeVLBytes(append([]byte{0x20}, make([]byte, 31)...))...), "truncated"},
 		{"truncated vector", []byte{0x01, 0x20}, "truncated"},
-		{"too many refs exceeds maxRevokeRefs", buildRevokeBatch(make([]byte, maxRevokeRefs*32+32)), "too many"},
+		{"too many refs exceeds maxRevokeRefs", buildRevokeBatch(slices.Repeat([][]byte{make([]byte, 32)}, maxRevokeRefs+1)...), "too many"},
 	}
 
 	for _, tc := range cases {
@@ -96,7 +107,7 @@ func TestOnDaveMLSProposals_RevokeSkipsCommit(t *testing.T) {
 	// Revoke batch with 0 refs (success/no-op path). The handler must reach
 	// the early return in processAndCommitProposalBatchLocked without
 	// invoking a commit.
-	batch := buildRevokeBatch(nil)
+	batch := buildRevokeBatch()
 	s.OnDaveMLSProposals(batch)
 
 	cb.mu.Lock()
@@ -131,3 +142,52 @@ func (c *commitCountingCallbacks) SendMLSCommitWelcome([]byte) error {
 
 func (c *commitCountingCallbacks) SendReadyForTransition(uint16) error   { return nil }
 func (c *commitCountingCallbacks) SendInvalidCommitWelcome(uint16) error { return nil }
+
+func proposalRef(t *testing.T, proposal []byte) []byte {
+	t.Helper()
+
+	msg, err := framing.UnmarshalMLSMessage(proposal)
+	if err != nil {
+		t.Fatalf("framing.UnmarshalMLSMessage: %v", err)
+	}
+	content := framing.AuthenticatedContent{
+		WireFormat: framing.WireFormatPublicMessage,
+		Content:    msg.PublicMessage.Content,
+		Auth:       msg.PublicMessage.Auth,
+	}
+
+	return group.ComputeProposalRef(content.Marshal(), ciphersuite.MLS128DHKEMP256)
+}
+
+func TestRevokeProposals_RemovesOnlyTheRevoked(t *testing.T) {
+	cb := &kpCapturingCallbacks{}
+	s := New("123456789", cb)
+	closeAtCleanup(t, s)
+	s.SetChannelID(987654321)
+	s.OnSelectProtocolAck(1)
+	externalSenderPackage, extPriv := buildExternalSenderPackageWithKey(t)
+	setExternalSenderPackage(t, s, externalSenderPackage)
+	_, _, welcome := newPeerGroupForExternalSender(t, cb.lastKeyPackage(), externalSenderPackage)
+	s.OnDaveMLSWelcome(0, welcome)
+
+	s.AddUser("222222222")
+	s.AddUser("333333333")
+	kept := addProposalBytesForUser(t, s, extPriv, "222222222")
+	revoked := addProposalBytesForUser(t, s, extPriv, "333333333")
+
+	s.mu.Lock()
+	for _, batch := range [][]byte{buildProposalBatch(kept), buildProposalBatch(revoked), buildRevokeBatch(proposalRef(t, revoked))} {
+		if _, err := s.processProposalBatchLocked(batch); err != nil {
+			t.Errorf("processProposalBatchLocked: %v", err)
+		}
+	}
+	err := s.commitProposalsLocked()
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatalf("commitProposalsLocked: %v", err)
+	}
+
+	if got := memberCount(t, s); got != 3 {
+		t.Fatalf("members = %d, want 3", got)
+	}
+}
