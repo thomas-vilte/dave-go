@@ -20,6 +20,7 @@ var (
 	ErrNoPreCommitState          = errors.New("session: no pre-commit state to restore")
 	ErrExpectedWelcome           = errors.New("session: expected Welcome in MLSMessage")
 	ErrProposalsTooMany          = errors.New("session: too many proposal refs in revoke batch")
+	ErrInvalidProposalRef        = errors.New("session: invalid proposal ref length")
 	ErrNoActiveEpoch             = errors.New("session: no active E2EE epoch")
 	ErrInlineProposalInCommit    = errors.New("session: commit contains inline proposals (DAVE requires only references)")
 	ErrDuplicateGroupIdentity    = errors.New("session: duplicate user ID in group after commit")

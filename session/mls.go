@@ -1234,7 +1234,8 @@ const proposalRefSize = 32
 const maxRevokeRefs = 256
 
 // processRevokeProposalsLocked handles DAVE opcode 27 with operation_type=1
-// (protocol.md:1020-1048): payload = TLSVector<ProposalRef>, each ref 32 bytes.
+// (protocol.md:1020-1048): payload = TLSVector<ProposalRef>, each ref a vector
+// of its own (length prefix plus 32 bytes).
 // Delegates to mls.Client.RevokeProposals, which removes the proposals from
 // the local pending store and proposalByRef lookup; idempotent.
 func (s *Session) processRevokeProposalsLocked(payload []byte) error {
@@ -1253,18 +1254,24 @@ func (s *Session) processRevokeProposalsLocked(payload []byte) error {
 
 		return nil
 	}
-	if len(body)%proposalRefSize != 0 {
-		return fmt.Errorf("%w: revoke body %d bytes not multiple of %d",
-			ErrProposalsTruncated, len(body), proposalRefSize)
-	}
-
-	n := len(body) / proposalRefSize
-	if n > maxRevokeRefs {
-		return fmt.Errorf("%w: %d refs exceeds %d", ErrProposalsTooMany, n, maxRevokeRefs)
-	}
-	refs := make([][]byte, 0, n)
-	for i := 0; i < len(body); i += proposalRefSize {
-		refs = append(refs, append([]byte(nil), body[i:i+proposalRefSize]...))
+	var refs [][]byte
+	for len(body) > 0 {
+		if len(refs) == maxRevokeRefs {
+			return fmt.Errorf("%w: more than %d refs", ErrProposalsTooMany, maxRevokeRefs)
+		}
+		refLen, n, err := readTLSVectorLength(body)
+		if err != nil {
+			return fmt.Errorf("reading proposal ref length: %w", err)
+		}
+		if refLen != proposalRefSize {
+			return fmt.Errorf("%w: got %d bytes, want %d", ErrInvalidProposalRef, refLen, proposalRefSize)
+		}
+		body = body[n:]
+		if len(body) < proposalRefSize {
+			return fmt.Errorf("%w: proposal ref needs %d bytes, have %d", ErrProposalsTruncated, proposalRefSize, len(body))
+		}
+		refs = append(refs, append([]byte(nil), body[:proposalRefSize]...))
+		body = body[proposalRefSize:]
 	}
 	s.logger.Debug("processProposalBatchLocked: revoke",
 		"ref_count", len(refs),

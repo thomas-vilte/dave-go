@@ -61,7 +61,7 @@ func newPeerGroupForExternalSender(t *testing.T, botKP, externalSenderPackage []
 	if err != nil {
 		t.Fatalf("peer.FreshKeyPackageBytes: %v", err)
 	}
-	groupID, err = peer.CreateGroupWithExternalSender(ctx, []byte("12345678"), peerKP, externalSenderPackage)
+	groupID, err = peer.CreateGroupWithExternalSender(ctx, binary.BigEndian.AppendUint64(nil, 987654321), peerKP, externalSenderPackage)
 	if err != nil {
 		t.Fatalf("CreateGroupWithExternalSender: %v", err)
 	}
