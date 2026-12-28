@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- `dave_mls_proposals` with more than one proposal is accepted. The whole message was refused, so none of its members were added or removed (#69).
+- `dave_mls_proposals` revocations are read with the length of each `ProposalRef`. One or a few refs were refused, and 32 of them were accepted without revoking anything (#70).
+- Another member's commit no longer fails with `unknown proposal reference in commit` when it covers a proposal that arrived while the session's own epoch was pending. The session reset its MLS state and had to join again (#71).
+
+### Performance
+
+- Building an epoch decodes the group state once instead of once per member (#72).
+
+### Changed
+
+- Bump mls-go to v1.11.0.
+
 ## [v0.6.1] - 2026-12-21
 
 [v0.6.1]: https://github.com/thomas-vilte/dave-go/compare/v0.6.0...v0.6.1

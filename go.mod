@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/disgoorg/godave v0.3.0
-	github.com/thomas-vilte/mls-go v1.8.0
+	github.com/thomas-vilte/mls-go v1.11.0
 )
 
 require (

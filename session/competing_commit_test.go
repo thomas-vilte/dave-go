@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"crypto/ecdsa"
+	"slices"
 	"testing"
 
 	"github.com/disgoorg/godave"
@@ -80,6 +81,51 @@ func TestCompetingCommit_CoversQueuedProposal(t *testing.T) {
 	ct.s.OnDaveMLSPrepareCommitTransition(1, ct.peerCommit(first, second))
 
 	ct.requireMembers(4)
+}
+
+func TestCompetingCommit_QueuedProposalRevoked(t *testing.T) {
+	ct := newCompetingCommitTest(t)
+	first, second := ct.addProposal("222222222"), ct.addProposal("333333333")
+
+	ct.s.OnDaveMLSProposals(buildProposalBatch(first))
+	ct.s.OnDaveMLSProposals(buildProposalBatch(second))
+	ct.s.OnDaveMLSProposals(buildRevokeBatch(proposalRef(t, second)))
+	ct.s.OnDaveMLSPrepareCommitTransition(1, ct.peerCommit(first))
+
+	ct.requireMembers(3)
+}
+
+func TestCompetingCommit_CoversProposalsOfOneBatch(t *testing.T) {
+	ct := newCompetingCommitTest(t)
+	first, second := ct.addProposal("222222222"), ct.addProposal("333333333")
+
+	ct.s.OnDaveMLSProposals(buildProposalBatch(slices.Concat(first, second)))
+	ct.s.OnDaveMLSPrepareCommitTransition(1, ct.peerCommit(first, second))
+
+	ct.requireMembers(4)
+}
+
+func TestProposals_SeveralInOneBatch(t *testing.T) {
+	ct := newCompetingCommitTest(t)
+	first, second, third := ct.addProposal("222222222"), ct.addProposal("333333333"), ct.addProposal("444444444")
+
+	ct.s.OnDaveMLSProposals(buildProposalBatch(slices.Concat(first, second, third)))
+
+	ct.requireMembers(5)
+}
+
+// A rejected proposal must not drop the others of its batch.
+func TestProposals_OneOfTheBatchRejected(t *testing.T) {
+	ct := newCompetingCommitTest(t)
+	first, unexpected, third := ct.addProposal("222222222"), ct.addProposal("333333333"), ct.addProposal("444444444")
+	ct.s.RemoveUser("333333333")
+
+	ct.s.OnDaveMLSProposals(buildProposalBatch(slices.Concat(first, unexpected, third)))
+
+	ct.requireMembers(4)
+	if got := ct.s.Stats().ProposalsRejected; got != 1 {
+		t.Fatalf("ProposalsRejected = %d, want 1", got)
+	}
 }
 
 // The session's own commit was accepted, and the next epoch gets a proposal

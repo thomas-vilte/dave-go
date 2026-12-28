@@ -464,26 +464,19 @@ func (s *Session) processProposalBatchLocked(proposals []byte) (bool, error) {
 		"payload_first_32", fmt.Sprintf("%x", payload[:minInt(32, len(payload))]),
 		"vector_first_32", fmt.Sprintf("%x", payload[headerSize:minInt(headerSize+32, end)]))
 
-	remaining := payload[headerSize:end]
+	messages, err := framing.SplitProposalMessages(payload[headerSize:end])
+	if err != nil {
+		return false, fmt.Errorf("split proposal messages: %w", err)
+	}
 	acceptedAny := false
-	for i := 0; len(remaining) > 0; i++ {
-		if len(remaining) < 4 {
-			return acceptedAny, fmt.Errorf("%w: %d bytes", ErrProposalTooShort, len(remaining))
-		}
-		wireOriginal := remaining
+	for i, wire := range messages {
 		s.logger.Debug("parsing proposal",
 			"index", i,
-			"remaining_bytes", len(remaining),
-			"wire_hex", fmt.Sprintf("%x", remaining[:minInt(64, len(remaining))]))
+			"wire_hex", fmt.Sprintf("%x", wire[:minInt(64, len(wire))]))
 
-		msg, err := framing.UnmarshalMLSMessage(remaining)
+		msg, err := framing.UnmarshalMLSMessage(wire)
 		if err != nil {
 			return acceptedAny, fmt.Errorf("parse proposal message: %w", err)
-		}
-
-		wire := msg.Marshal()
-		if len(wire) == 0 {
-			return acceptedAny, ErrEmptyProposal
 		}
 
 		allowed, err := s.proposalAllowedByDAVELocked(msg)
@@ -493,7 +486,6 @@ func (s *Session) processProposalBatchLocked(proposals []byte) (bool, error) {
 			s.logger.Warn("processProposalBatchLocked: rejecting proposal that failed inspection",
 				"error", err,
 				"index", i)
-			remaining = remaining[len(wire):]
 
 			continue
 		}
@@ -501,7 +493,6 @@ func (s *Session) processProposalBatchLocked(proposals []byte) (bool, error) {
 			s.stats.ProposalsRejected++
 			s.logger.Warn("processProposalBatchLocked: rejecting disallowed proposal sender/type",
 				"index", i)
-			remaining = remaining[len(wire):]
 
 			continue
 		}
@@ -519,7 +510,6 @@ func (s *Session) processProposalBatchLocked(proposals []byte) (bool, error) {
 			s.logger.Warn("processProposalBatchLocked: rejecting proposal that failed inspection",
 				"error", err,
 				"index", i)
-			remaining = remaining[len(wire):]
 
 			continue
 		}
@@ -529,18 +519,16 @@ func (s *Session) processProposalBatchLocked(proposals []byte) (bool, error) {
 				s.logger.Warn("processProposalBatchLocked: ignoring add proposal for unexpected user",
 					"user_id", userID,
 					"index", i)
-				remaining = remaining[len(wire):]
 
 				continue
 			}
 		}
 
 		// Use original bytes (not re-marshaled) so ProposalRef hash matches gateway's computation.
-		if err := s.mlsClient.client.ProcessPublicMessage(context.Background(), s.groupID, wireOriginal[:len(wire)]); err != nil {
+		if err := s.mlsClient.client.ProcessPublicMessage(context.Background(), s.groupID, wire); err != nil {
 			return acceptedAny, fmt.Errorf("process proposal public message: %w", err)
 		}
 		acceptedAny = true
-		remaining = remaining[len(wire):]
 	}
 
 	s.logger.Debug("processProposalBatchLocked: all proposals processed successfully")
