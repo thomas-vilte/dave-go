@@ -136,7 +136,7 @@ func TestDebugLogsCarryNoKeyMaterial(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UnmarshalGroupState: %v", err)
 	}
-	baseSecret, err := mediakeys.DeriveSenderBaseSecret(exporterAdapter{store: store, groupID: groupID}, 123456789)
+	baseSecret, err := mediakeys.DeriveSenderBaseSecret(exporterAdapter{state: state}, 123456789)
 	if err != nil {
 		t.Fatalf("DeriveSenderBaseSecret: %v", err)
 	}

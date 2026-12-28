@@ -41,33 +41,38 @@ type mlsClientWrapper struct {
 	joinGroup func(ctx context.Context, welcome []byte) ([]byte, error)
 }
 
+// exporterAdapter derives secrets from a group state that is already loaded, so
+// that deriving one per member doesn't decode the whole state each time.
 type exporterAdapter struct {
-	store   *memorystore.Store
-	groupID []byte
+	state *group.Group
+}
+
+func newExporterAdapter(store *memorystore.Store, groupID []byte) (exporterAdapter, error) {
+	if store == nil {
+		return exporterAdapter{}, ErrNilExporterStore
+	}
+
+	raw, err := store.LoadGroupState(context.Background(), group.NewGroupID(groupID))
+	if err != nil {
+		return exporterAdapter{}, fmt.Errorf("load group state for exporter: %w", err)
+	}
+
+	state, err := group.UnmarshalGroupState(raw)
+	if err != nil {
+		return exporterAdapter{}, fmt.Errorf("unmarshal group state for exporter: %w", err)
+	}
+
+	return exporterAdapter{state: state}, nil
 }
 
 func (e exporterAdapter) Export(label string, ctx []byte, length int) ([]byte, error) {
-	if e.store == nil {
-		return nil, ErrNilExporterStore
-	}
-
-	state, err := e.store.LoadGroupState(context.Background(), group.NewGroupID(e.groupID))
-	if err != nil {
-		return nil, fmt.Errorf("load group state for exporter: %w", err)
-	}
-
-	groupState, err := group.UnmarshalGroupState(state)
-	if err != nil {
-		return nil, fmt.Errorf("unmarshal group state for exporter: %w", err)
-	}
-
-	if groupState.EpochSecrets() == nil || groupState.EpochSecrets().ExporterSecret == nil {
+	if e.state.EpochSecrets() == nil || e.state.EpochSecrets().ExporterSecret == nil {
 		return nil, ErrExporterSecretUnavailable
 	}
 
 	return mediakeys.ExportWithMLSExporterSecret(
-		groupState.EpochSecrets().ExporterSecret,
-		groupState.CipherSuite(),
+		e.state.EpochSecrets().ExporterSecret,
+		e.state.CipherSuite(),
 		label, ctx, length,
 	)
 }
@@ -627,7 +632,10 @@ func (s *Session) rebuildEpochStateLocked(groupID []byte) (*epochState, error) {
 		senders: make(map[godave.UserID]*senderState, len(members)),
 	}
 
-	exporter := exporterAdapter{store: s.mlsClient.store, groupID: groupID}
+	exporter, err := newExporterAdapter(s.mlsClient.store, groupID)
+	if err != nil {
+		return nil, err
+	}
 	for _, member := range members {
 		memberUserID, senderID, err := identityBytesToUserID(member.Identity)
 		if err != nil {
